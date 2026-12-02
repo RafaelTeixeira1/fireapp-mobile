@@ -8,6 +8,14 @@
         ".validate": "newData.hasChildren(['descricao','nivelRisco','areaPoligono','latitude','longitude','criadoPor','criadoEm'])"
       }
     },
+    "shared_locations": {
+      ".read": "auth != null",
+      ".indexOn": ["created_by", "created_at"],
+      "$id": {
+        ".write": "auth != null && ((!data.exists() && newData.child('created_by').val() === auth.uid) || (data.exists() && data.child('created_by').val() === auth.uid && (!newData.exists() || newData.child('created_by').val() === auth.uid)))",
+        ".validate": "newData.hasChildren(['lat','lng','created_by','created_at']) && newData.child('lat').isNumber() && newData.child('lng').isNumber()"
+      }
+    },
     "usuarios": {
       "$uid": {
         ".read": "$uid === auth.uid",

@@ -12,51 +12,16 @@ O arquivo `android/app/google-services.json.example` mostra a estrutura esperada
 
 # Regras do Firebase Realtime Database
 
-## ⚠️ ERRO: Permission Denied
+As regras ficam em `database.rules.json` e são publicadas com a Firebase CLI:
 
-Se você está vendo o erro **"Firebase Database error: Permission denied"**, é porque as regras do Firebase Realtime Database não estão configuradas corretamente.
-
-## 🔧 Como Configurar as Regras do Firebase
-
-### Passo 1: Acessar o Console do Firebase
-
-1. Acesse: https://console.firebase.google.com/
-2. Selecione o projeto **FireApp**
-
-### Passo 2: Configurar Realtime Database
-
-1. No menu lateral, clique em **"Realtime Database"**
-2. Clique na aba **"Regras"** (Rules)
-
-### Passo 3: Aplicar as Regras
-
-Cole as seguintes regras no editor e clique em **"Publicar"**:
-
-```json
-{
-  "rules": {
-    "usuarios": {
-      "$uid": {
-        ".read": "$uid === auth.uid",
-        ".write": "$uid === auth.uid"
-      }
-    }
-  }
-}
+```bash
+firebase use --add            # escolha o projeto
+firebase deploy --only database
 ```
 
-### O que essas regras fazem?
+Se aparecer **"Permission denied"** no app, quase sempre é porque as regras ainda não foram publicadas no projeto em uso.
 
-- **`.read`**: Permite que cada usuário **leia apenas seus próprios dados**
-- **`.write`**: Permite que cada usuário **escreva apenas seus próprios dados**
-- `$uid === auth.uid`: Garante que o UID na URL coincide com o UID do usuário autenticado
-
-### Passo 4: Verificar
-
-Após publicar as regras:
-1. Reinicie o aplicativo
-2. Tente acessar **Configurações → Meu Perfil**
-3. O erro de permissão deve desaparecer
+Para trocar o app de projeto Firebase, veja [docs/MIGRACAO_FIREBASE.md](docs/MIGRACAO_FIREBASE.md).
 
 ## 📱 Estrutura dos Dados
 

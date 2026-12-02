@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_map_location_marker/flutter_map_location_marker.dart';
@@ -512,15 +513,22 @@ class _ShowLocationScreenState extends State<ShowLocationScreen> {
         lng: _currentLocation!.longitude,
         name: 'Novo Ponto',
         description: '${DateTime.now()}',
-        createdBy: 'current_user', // Você pode pegar do Firebase Auth
+        createdBy: FirebaseAuth.instance.currentUser?.uid ?? '',
         type: 'point',
       );
 
-      _firebaseLocationService.addSharedLocation(newLocation);
-
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('Ponto adicionado!')));
+      _firebaseLocationService
+          .addSharedLocation(newLocation)
+          .then((_) {
+            if (!mounted) return;
+            ScaffoldMessenger.of(
+              context,
+            ).showSnackBar(const SnackBar(content: Text('Ponto adicionado!')));
+          })
+          .catchError((Object e) {
+            if (!mounted) return;
+            errorMessage('Não foi possível adicionar o ponto: $e');
+          });
     }
   }
 
