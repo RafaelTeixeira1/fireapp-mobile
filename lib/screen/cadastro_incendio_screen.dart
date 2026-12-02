@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:location/location.dart';
@@ -16,6 +18,7 @@ import '../database/incendio_service.dart';
 import '../database/risco_service.dart';
 import '../model/incendio_model.dart';
 import '../core/notifications/notification_service.dart';
+import '../core/notifications/notified_incendios_store.dart';
 import 'adicionar_mapa_screen.dart';
 
 class CadastroIncendioScreen extends StatefulWidget {
@@ -45,10 +48,22 @@ class _CadastroIncendioScreenState extends State<CadastroIncendioScreen> {
   // Polígono desenhado no mapa de seleção
   List<LatLng> areaPoligono = [];
 
+  StreamSubscription<LocationData>? _locationSub;
+  StreamSubscription<CompassEvent>? _compassSub;
+
   @override
   void initState() {
     super.initState();
     _initLocation();
+  }
+
+  @override
+  void dispose() {
+    _locationSub?.cancel();
+    _compassSub?.cancel();
+    descricaoController.dispose();
+    distanciaController.dispose();
+    super.dispose();
   }
 
   Future<void> _initLocation() async {
@@ -64,7 +79,9 @@ class _CadastroIncendioScreenState extends State<CadastroIncendioScreen> {
       if (permission != PermissionStatus.granted) return;
     }
 
-    _location.onLocationChanged.listen((loc) {
+    if (!mounted) return;
+    _locationSub = _location.onLocationChanged.listen((loc) {
+      if (!mounted) return;
       if (loc.latitude != null && loc.longitude != null) {
         setState(() {
           _currentLocation = LatLng(loc.latitude!, loc.longitude!);
@@ -116,29 +133,29 @@ class _CadastroIncendioScreenState extends State<CadastroIncendioScreen> {
       return;
     }
 
-    compassStream
-        .take(15)
-        .listen((event) {
-          setState(() {
-            _direcaoBussola = event.heading;
-          });
-        })
-        .onDone(() {
-          setState(() {
-            _capturandoDirecao = false;
-          });
-          if (!mounted) return;
-          if (_direcaoBussola != null) {
-            ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(
-                content: Text(
-                  '✓ Direção capturada: ${_direcaoBussola!.toStringAsFixed(0)}°',
-                ),
-                backgroundColor: Colors.green,
-              ),
-            );
-          }
-        });
+    _compassSub?.cancel();
+    _compassSub = compassStream.take(15).listen((event) {
+      if (!mounted) return;
+      setState(() {
+        _direcaoBussola = event.heading;
+      });
+    });
+    _compassSub!.onDone(() {
+      if (!mounted) return;
+      setState(() {
+        _capturandoDirecao = false;
+      });
+      if (_direcaoBussola != null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              '✓ Direção capturada: ${_direcaoBussola!.toStringAsFixed(0)}°',
+            ),
+            backgroundColor: Colors.green,
+          ),
+        );
+      }
+    });
   }
 
   // Calcular coordenadas do incêndio baseado em posição atual + direção + distância
@@ -352,17 +369,30 @@ class _CadastroIncendioScreenState extends State<CadastroIncendioScreen> {
 
       // 🔔 Disparar notificação imediata de proximidade
       if (_currentLocation != null) {
-        final distanciaKm = math.sqrt(
-          math.pow(_currentLocation!.latitude - coordenadasIncendio.latitude, 2) +
-          math.pow(_currentLocation!.longitude - coordenadasIncendio.longitude, 2)
-        ) * 111; // Aproximação: 1 grau ≈ 111km
-        
-        if (distanciaKm <= 5) {
-          debugPrint('🔔 [CadastroIncendio] Incêndio está a ${distanciaKm.toStringAsFixed(1)} km - Enviando notificação imediata');
+        final distanciaKm =
+            math.sqrt(
+              math.pow(
+                    _currentLocation!.latitude - coordenadasIncendio.latitude,
+                    2,
+                  ) +
+                  math.pow(
+                    _currentLocation!.longitude - coordenadasIncendio.longitude,
+                    2,
+                  ),
+            ) *
+            111; // Aproximação: 1 grau ≈ 111km
+
+        // Marca como notificado para a tela inicial não repetir o aviso
+        await NotifiedIncendiosStore.load();
+        if (distanciaKm <= 5 && NotifiedIncendiosStore.tryMark(id)) {
+          debugPrint(
+            '🔔 [CadastroIncendio] Incêndio está a ${distanciaKm.toStringAsFixed(1)} km - Enviando notificação imediata',
+          );
           NotificationService.showNearbyIncendio(
             id: id,
             titulo: '🔥 Incêndio Registrado Perto de Você!',
-            corpo: '${descricaoController.text} • ${distanciaKm.toStringAsFixed(1)} km de distância',
+            corpo:
+                '${descricaoController.text} • ${distanciaKm.toStringAsFixed(1)} km de distância',
           );
         }
       }

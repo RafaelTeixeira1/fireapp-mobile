@@ -2,9 +2,9 @@
   "rules": {
     "incendios": {
       ".read": "auth != null",
-      ".write": "auth != null",
       ".indexOn": ["criadoEm", "criadoPor"],
       "$id": {
+        ".write": "auth != null && ((!data.exists() && newData.child('criadoPor').val() === auth.uid) || (data.exists() && data.child('criadoPor').val() === auth.uid && (!newData.exists() || newData.child('criadoPor').val() === auth.uid)))",
         ".validate": "newData.hasChildren(['descricao','nivelRisco','areaPoligono','latitude','longitude','criadoPor','criadoEm'])"
       }
     },
