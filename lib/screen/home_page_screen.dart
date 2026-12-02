@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:math' as math;
 
@@ -9,6 +10,7 @@ import 'package:location/location.dart';
 
 import '../core/navigation/app_routes.dart';
 import '../core/notifications/notification_service.dart';
+import '../core/notifications/notified_incendios_store.dart';
 import '../database/incendio_service.dart';
 import '../database/wind_service.dart';
 import '../database/ndvi_service.dart';
@@ -44,8 +46,9 @@ class _HomePageScreenState extends State<HomePageScreen> {
   /// Calcular distância entre duas coordenadas
   final Distance _distance = const Distance();
 
-  /// Controla quais incêndios já notificaram o usuário
-  final Set<String> _notifiedIncendios = {};
+  /// Assinaturas dos streams, canceladas no dispose
+  StreamSubscription<LocationData>? _locationSub;
+  StreamSubscription<List<IncendioModel>>? _incendiosSub;
 
   /// Localização atual do dispositivo
   LatLng? _currentLocation;
@@ -73,11 +76,18 @@ class _HomePageScreenState extends State<HomePageScreen> {
     _listenIncendios();
   }
 
+  @override
+  void dispose() {
+    _locationSub?.cancel();
+    _incendiosSub?.cancel();
+    super.dispose();
+  }
+
   Future<void> _initLocation() async {
     final serviceEnabled =
         await _location.serviceEnabled() || await _location.requestService();
     if (!serviceEnabled) {
-      setState(() => _isLoadingLocation = false);
+      if (mounted) setState(() => _isLoadingLocation = false);
       return;
     }
 
@@ -87,7 +97,7 @@ class _HomePageScreenState extends State<HomePageScreen> {
     }
     if (permission != PermissionStatus.granted &&
         permission != PermissionStatus.grantedLimited) {
-      setState(() => _isLoadingLocation = false);
+      if (mounted) setState(() => _isLoadingLocation = false);
       return;
     }
 
@@ -102,8 +112,10 @@ class _HomePageScreenState extends State<HomePageScreen> {
       }
     } catch (_) {}
 
-    _location.onLocationChanged.listen(
+    if (!mounted) return;
+    _locationSub = _location.onLocationChanged.listen(
       (loc) {
+        if (!mounted) return;
         if (loc.latitude != null && loc.longitude != null) {
           setState(() {
             _currentLocation = LatLng(loc.latitude!, loc.longitude!);
@@ -116,7 +128,7 @@ class _HomePageScreenState extends State<HomePageScreen> {
         }
       },
       onError: (e) {
-        setState(() => _isLoadingLocation = false);
+        if (mounted) setState(() => _isLoadingLocation = false);
         debugPrint('❌ Erro de localização: $e');
       },
     );
@@ -124,8 +136,9 @@ class _HomePageScreenState extends State<HomePageScreen> {
 
   void _listenIncendios() {
     debugPrint('🗺️ [Home] Iniciando stream de incêndios...');
-    _incendioService.streamIncendios().listen(
+    _incendiosSub = _incendioService.streamIncendios().listen(
       (incendios) {
+        if (!mounted) return;
         debugPrint('🔥 [Home] Recebido ${incendios.length} incêndios');
         if (_currentLocation != null) {
           _notifyNearbyIncendios(incendios);
@@ -140,23 +153,25 @@ class _HomePageScreenState extends State<HomePageScreen> {
     );
   }
 
-  void _notifyNearbyIncendios(List<IncendioModel> incendios) {
-    if (_currentLocation == null) return;
+  Future<void> _notifyNearbyIncendios(List<IncendioModel> incendios) async {
+    final atual = _currentLocation;
+    if (atual == null) return;
+
+    await NotifiedIncendiosStore.load();
 
     for (final inc in incendios) {
       if (inc.latitude == null || inc.longitude == null) continue;
 
       final distanciaKm = _distance.as(
         LengthUnit.Kilometer,
-        _currentLocation!,
+        atual,
         LatLng(inc.latitude!, inc.longitude!),
       );
 
       final id = inc.id ?? '${inc.latitude}-${inc.longitude}-${inc.criadoEm}';
 
-      if (distanciaKm <= 5 && !_notifiedIncendios.contains(id)) {
-        _notifiedIncendios.add(id);
-        NotificationService.showNearbyIncendio(
+      if (distanciaKm <= 5 && NotifiedIncendiosStore.tryMark(id)) {
+        await NotificationService.showNearbyIncendio(
           id: id,
           titulo: 'Incêndio perto de você',
           corpo:

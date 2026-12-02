@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
@@ -32,6 +34,16 @@ class _AdicionarMapaScreenState extends State<AdicionarMapaScreen> {
   final List<LatLng> polygonPoints = [];
   List<SharedLocation> _sharedLocations = [];
 
+  StreamSubscription<List<SharedLocation>>? _sharedLocationsSub;
+  StreamSubscription<LocationData>? _locationSub;
+
+  @override
+  void dispose() {
+    _sharedLocationsSub?.cancel();
+    _locationSub?.cancel();
+    super.dispose();
+  }
+
   @override
   void initState() {
     super.initState();
@@ -41,7 +53,10 @@ class _AdicionarMapaScreenState extends State<AdicionarMapaScreen> {
 
   // 🔵 Carregar pontos do Firestore
   void _loadSharedLocations() {
-    _firebaseLocationService.getSharedLocations().listen((locations) {
+    _sharedLocationsSub = _firebaseLocationService.getSharedLocations().listen((
+      locations,
+    ) {
+      if (!mounted) return;
       setState(() {
         _sharedLocations = locations;
       });
@@ -62,7 +77,9 @@ class _AdicionarMapaScreenState extends State<AdicionarMapaScreen> {
       if (permission != PermissionStatus.granted) return;
     }
 
-    _location.onLocationChanged.listen((data) {
+    if (!mounted) return;
+    _locationSub = _location.onLocationChanged.listen((data) {
+      if (!mounted) return;
       if (data.latitude != null && data.longitude != null) {
         setState(() {
           _currentLocation = LatLng(data.latitude!, data.longitude!);

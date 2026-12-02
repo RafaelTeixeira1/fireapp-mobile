@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
@@ -36,6 +37,19 @@ class _ShowLocationScreenState extends State<ShowLocationScreen> {
   List<SharedLocation> _sharedLocations = [];
   List<IncendioModel> _incendios = [];
 
+  StreamSubscription<List<SharedLocation>>? _sharedLocationsSub;
+  StreamSubscription<List<IncendioModel>>? _incendiosSub;
+  StreamSubscription<LocationData>? _locationSub;
+
+  @override
+  void dispose() {
+    _sharedLocationsSub?.cancel();
+    _incendiosSub?.cancel();
+    _locationSub?.cancel();
+    _locationController.dispose();
+    super.dispose();
+  }
+
   @override
   void initState() {
     super.initState();
@@ -49,8 +63,9 @@ class _ShowLocationScreenState extends State<ShowLocationScreen> {
       isLoadingSharedLocations = true;
     });
 
-    _firebaseLocationService.getSharedLocations().listen(
+    _sharedLocationsSub = _firebaseLocationService.getSharedLocations().listen(
       (locations) {
+        if (!mounted) return;
         setState(() {
           _sharedLocations = locations;
           isLoadingSharedLocations = false;
@@ -58,6 +73,7 @@ class _ShowLocationScreenState extends State<ShowLocationScreen> {
       },
       onError: (error) {
         debugPrint("Erro ao carregar locais: $error");
+        if (!mounted) return;
         setState(() {
           isLoadingSharedLocations = false;
         });
@@ -67,8 +83,9 @@ class _ShowLocationScreenState extends State<ShowLocationScreen> {
 
   void _loadIncendios() {
     debugPrint('🗺️ [ShowLocationScreen] Iniciando stream de incêndios...');
-    _incendioService.streamIncendios().listen(
+    _incendiosSub = _incendioService.streamIncendios().listen(
       (incendios) {
+        if (!mounted) return;
         debugPrint(
           '🔥 [ShowLocationScreen] Recebido ${incendios.length} incêndios',
         );
@@ -90,7 +107,11 @@ class _ShowLocationScreenState extends State<ShowLocationScreen> {
   Future<void> _initializeLocation() async {
     if (!await _checktheRequestPermissions()) return;
 
-    _location.onLocationChanged.listen((LocationData locationData) {
+    if (!mounted) return;
+    _locationSub = _location.onLocationChanged.listen((
+      LocationData locationData,
+    ) {
+      if (!mounted) return;
       if (locationData.latitude != null && locationData.longitude != null) {
         setState(() {
           _currentLocation = LatLng(
